@@ -44,20 +44,20 @@ runs:
         fi
 
         # Map runner platform to release asset name
-        case "${{ runner.os }}" in
+        case "$RUNNER_OS" in
           Linux)  OS="linux"  ;;
           macOS)  OS="darwin" ;;
           *)
-            echo "::error::Unsupported runner OS: ${{ runner.os }}"
+            echo "::error::Unsupported runner OS: $RUNNER_OS"
             exit 1
             ;;
         esac
 
-        case "${{ runner.arch }}" in
+        case "$RUNNER_ARCH" in
           X64)   ARCH="amd64" ;;
           ARM64) ARCH="arm64" ;;
           *)
-            echo "::error::Unsupported runner arch: ${{ runner.arch }}"
+            echo "::error::Unsupported runner arch: $RUNNER_ARCH"
             exit 1
             ;;
         esac
