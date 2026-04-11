@@ -33,12 +33,11 @@ runs:
       run: |
         VERSION="${{ inputs.version }}"
 
-        # Resolve latest release tag
+        # Resolve latest release tag by following the releases/latest redirect
         if [ "$VERSION" = "latest" ]; then
-          VERSION=$(curl -sL \
-            -H "Authorization: Bearer $GITHUB_TOKEN" \
-            "https://api.github.com/repos/OuFinx/s3lo/releases/latest" \
-            | grep '"tag_name"' | cut -d'"' -f4 || true)
+          VERSION=$(curl -sSLo /dev/null -w '%{url_effective}' \
+            https://github.com/OuFinx/s3lo/releases/latest \
+            | sed 's|.*/tag/||' || true)
           if [ -z "$VERSION" ]; then
             echo "::error::Failed to resolve latest s3lo version"
             exit 1
