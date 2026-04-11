@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Install s3lo (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install s3lo (latest)
+        uses: ./
+
+      - name: Verify s3lo is in PATH
+        run: s3lo --version
+
+      - name: Install s3lo (pinned version)
+        uses: ./
+        with:
+          version: v1.3.0
+
+      - name: Verify pinned version
+        run: s3lo --version

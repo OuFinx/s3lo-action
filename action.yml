@@ -1,0 +1,61 @@
+name: 'Setup s3lo'
+description: 'Install s3lo — use S3 as a container registry in CI'
+branding:
+  icon: 'archive'
+  color: 'orange'
+
+inputs:
+  version:
+    description: 's3lo version to install (e.g. v1.3.0). Defaults to latest.'
+    required: false
+    default: 'latest'
+
+runs:
+  using: composite
+  steps:
+    - name: Install s3lo
+      shell: bash
+      run: |
+        VERSION="${{ inputs.version }}"
+
+        # Resolve latest release tag
+        if [ "$VERSION" = "latest" ]; then
+          VERSION=$(curl -sL https://api.github.com/repos/OuFinx/s3lo/releases/latest \
+            | grep '"tag_name"' | cut -d'"' -f4)
+          if [ -z "$VERSION" ]; then
+            echo "::error::Failed to resolve latest s3lo version"
+            exit 1
+          fi
+        fi
+
+        # Map runner platform to release asset name
+        case "${{ runner.os }}" in
+          Linux)  OS="linux"  ;;
+          macOS)  OS="darwin" ;;
+          *)
+            echo "::error::Unsupported runner OS: ${{ runner.os }}"
+            exit 1
+            ;;
+        esac
+
+        case "${{ runner.arch }}" in
+          X64)   ARCH="amd64" ;;
+          ARM64) ARCH="arm64" ;;
+          *)
+            echo "::error::Unsupported runner arch: ${{ runner.arch }}"
+            exit 1
+            ;;
+        esac
+
+        URL="https://github.com/OuFinx/s3lo/releases/download/${VERSION}/s3lo_${OS}_${ARCH}.tar.gz"
+
+        echo "Installing s3lo ${VERSION} (${OS}/${ARCH})..."
+        curl -fsSL "$URL" -o /tmp/s3lo.tar.gz
+        tar -xzf /tmp/s3lo.tar.gz -C /tmp s3lo
+        chmod +x /tmp/s3lo
+
+        mkdir -p "$HOME/.s3lo/bin"
+        mv /tmp/s3lo "$HOME/.s3lo/bin/s3lo"
+        echo "$HOME/.s3lo/bin" >> "$GITHUB_PATH"
+
+        echo "s3lo ${VERSION} installed successfully"
