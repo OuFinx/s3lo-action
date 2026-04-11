@@ -21,7 +21,7 @@ jobs:
         uses: ./
 
       - name: Verify s3lo is in PATH
-        run: s3lo --version
+        run: s3lo version
 
       - name: Install s3lo (pinned version)
         uses: ./
@@ -29,4 +29,4 @@ jobs:
           version: v1.3.0
 
       - name: Verify pinned version
-        run: s3lo --version
+        run: s3lo version
