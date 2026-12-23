@@ -1,12 +1,12 @@
 name: 'Setup s3lo'
-description: 'Install s3lo — use S3 as a container registry in CI'
+description: 'Install s3lo - use S3 as a container registry in CI'
 branding:
   icon: 'archive'
   color: 'orange'
 
 inputs:
   version:
-    description: 's3lo version to install (e.g. v1.3.0). Defaults to latest.'
+    description: 's3lo version to install (e.g. v3.1.0). Defaults to latest.'
     required: false
     default: 'latest'
   role-to-assume:
@@ -23,55 +23,47 @@ runs:
   steps:
     - name: Configure AWS credentials (OIDC)
       if: ${{ inputs.role-to-assume != '' }}
-      uses: aws-actions/configure-aws-credentials@v4
+      uses: aws-actions/configure-aws-credentials@v6
       with:
         role-to-assume: ${{ inputs.role-to-assume }}
         aws-region: ${{ inputs.aws-region }}
 
     - name: Install s3lo
       shell: bash
+      env:
+        # Passed as a variable, not pasted into the script: the value may come from a workflow input.
+        VERSION: ${{ inputs.version }}
       run: |
-        VERSION="${{ inputs.version }}"
-
-        # Resolve latest release tag by following the releases/latest redirect
+        releases=https://github.com/OuFinx/s3lo/releases
         if [ "$VERSION" = "latest" ]; then
-          VERSION=$(curl -sSLo /dev/null -w '%{url_effective}' \
-            https://github.com/OuFinx/s3lo/releases/latest \
-            | sed 's|.*/tag/||' || true)
-          if [ -z "$VERSION" ]; then
-            echo "::error::Failed to resolve latest s3lo version"
-            exit 1
-          fi
+          url=$(curl -fsSLo /dev/null --retry 3 -w '%{url_effective}' "$releases/latest") || url=
+          VERSION=${url##*/}
+        fi
+        if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.-]*$ ]]; then
+          echo "::error::'$VERSION' is not an s3lo version such as v3.1.0"
+          exit 1
         fi
 
-        # Map runner platform to release asset name
         case "$RUNNER_OS" in
-          Linux)  OS="linux"  ;;
-          macOS)  OS="darwin" ;;
-          *)
-            echo "::error::Unsupported runner OS: $RUNNER_OS"
-            exit 1
-            ;;
+          Linux) os=linux ;;
+          macOS) os=darwin ;;
+          *) echo "::error::Unsupported runner OS: $RUNNER_OS"; exit 1 ;;
         esac
-
         case "$RUNNER_ARCH" in
-          X64)   ARCH="amd64" ;;
-          ARM64) ARCH="arm64" ;;
-          *)
-            echo "::error::Unsupported runner arch: $RUNNER_ARCH"
-            exit 1
-            ;;
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::Unsupported runner architecture: $RUNNER_ARCH"; exit 1 ;;
         esac
 
-        URL="https://github.com/OuFinx/s3lo/releases/download/${VERSION}/s3lo_${OS}_${ARCH}.tar.gz"
-
-        echo "Installing s3lo ${VERSION} (${OS}/${ARCH})..."
-        curl -fsSL "$URL" -o /tmp/s3lo.tar.gz
-        tar -xzf /tmp/s3lo.tar.gz -C /tmp s3lo
-        chmod +x /tmp/s3lo
-
-        mkdir -p "$HOME/.s3lo/bin"
-        mv /tmp/s3lo "$HOME/.s3lo/bin/s3lo"
-        echo "$HOME/.s3lo/bin" >> "$GITHUB_PATH"
-
-        echo "s3lo ${VERSION} installed successfully"
+        archive=s3lo_${os}_${arch}.tar.gz
+        dir=$(mktemp -d "$RUNNER_TEMP/s3lo.XXXXXX")
+        cd "$dir"
+        curl -fsSL --retry 3 -O "$releases/download/$VERSION/$archive" -O "$releases/download/$VERSION/checksums.txt"
+        if ! grep " $archive\$" checksums.txt | shasum -a 256 -c -; then
+          echo "::error::Checksum of $archive does not match the release"
+          exit 1
+        fi
+        tar -xzf "$archive" s3lo
+        rm "$archive"
+        echo "$dir" >>"$GITHUB_PATH"
+        echo "Installed s3lo $VERSION ($os/$arch)"

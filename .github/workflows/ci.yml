@@ -6,27 +6,46 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
-  test:
-    name: Install s3lo (${{ matrix.os }})
+  install:
+    name: Install (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Install s3lo (latest)
-        uses: ./
-
-      - name: Verify s3lo is in PATH
-        run: s3lo version
-
-      - name: Install s3lo (pinned version)
+      - name: Pinned version
         uses: ./
         with:
-          version: v1.3.0
+          version: v3.0.0
+      - run: s3lo version | grep -F 3.0.0
 
-      - name: Verify pinned version
-        run: s3lo version
+      - name: Latest version
+        uses: ./
+      - run: s3lo version
+
+      - name: A value that is not a version
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          version: 'v1.0.0"; echo injected; "'
+      - run: test "${{ steps.bad.outcome }}" = failure
+
+  round-trip:
+    name: Push and pull
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+      - run: |
+          docker pull public.ecr.aws/docker/library/busybox:1.37
+          s3lo push public.ecr.aws/docker/library/busybox:1.37 local://./store/busybox:1
+          s3lo pull local://./store/busybox:1 roundtrip:1
+          docker run --rm roundtrip:1 echo ok
