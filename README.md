@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/OuFinx/s3lo-action/actions/workflows/ci.yml/badge.svg)](https://github.com/OuFinx/s3lo-action/actions/workflows/ci.yml)
 
-GitHub Action for [s3lo](https://github.com/OuFinx/s3lo) — use AWS S3 as a container image registry in CI. Installs the `s3lo` CLI and makes it available to all subsequent steps.
+**Use an S3 bucket as your container registry in CI.** One step installs the [s3lo](https://github.com/OuFinx/s3lo) CLI and, optionally, signs in to AWS without stored keys.
+
+![Pushing two versions of an image: the second one uploads only the chunks that changed](https://raw.githubusercontent.com/OuFinx/s3lo/main/docs/assets/demo.gif)
 
 ## Usage
 
@@ -11,9 +13,13 @@ GitHub Action for [s3lo](https://github.com/OuFinx/s3lo) — use AWS S3 as a con
   with:
     role-to-assume: arn:aws:iam::123456789012:role/my-role
     aws-region: us-east-1
+
+- run: s3lo push myapp:${{ github.sha }} s3://my-bucket/myapp:${{ github.sha }}
 ```
 
-This installs the latest `s3lo` release, configures AWS credentials via OIDC, and makes `s3lo` available to all subsequent steps.
+- Installs the latest release, or the one you pin.
+- Checks the download against the checksums published with the release.
+- Linux and macOS runners, amd64 and arm64.
 
 ### Push an image to S3 (OIDC auth)
 
@@ -26,7 +32,7 @@ jobs:
   push:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: OuFinx/s3lo-action@v1
         with:
@@ -81,7 +87,7 @@ If you prefer to configure AWS credentials separately (e.g. using static keys or
 
 ```yaml
 - name: Configure AWS credentials
-  uses: aws-actions/configure-aws-credentials@v4
+  uses: aws-actions/configure-aws-credentials@v6
   with:
     aws-region: us-east-1
     aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -99,16 +105,16 @@ If you prefer to configure AWS credentials separately (e.g. using static keys or
   with:
     role-to-assume: arn:aws:iam::123456789012:role/my-role
     aws-region: us-east-1
-    version: v1.3.0
+    version: v3.1.0
 ```
 
 ## Inputs
 
 | Input | Description | Default |
 |-------|-------------|---------|
-| `version` | s3lo version to install (e.g. `v1.3.0`) | `latest` |
-| `role-to-assume` | IAM role ARN to assume via OIDC | — |
-| `aws-region` | AWS region for the S3 bucket | — |
+| `version` | s3lo version to install (e.g. `v3.1.0`) | `latest` |
+| `role-to-assume` | IAM role ARN to assume via OIDC | |
+| `aws-region` | AWS region for the S3 bucket | |
 
 ## Authentication
 
@@ -133,7 +139,6 @@ If `role-to-assume` is omitted, the action skips AWS auth and uses whatever cred
       "Action": [
         "s3:GetObject",
         "s3:PutObject",
-        "s3:HeadObject",
         "s3:ListBucket",
         "s3:GetBucketLocation"
       ],
@@ -153,9 +158,17 @@ For pull-only workflows, remove `s3:PutObject`.
 | Runner | Supported |
 |--------|-----------|
 | `ubuntu-latest` (amd64) | Yes |
-| `ubuntu-latest` (arm64) | Yes |
+| `ubuntu-24.04-arm` (arm64) | Yes |
 | `macos-latest` (arm64) | Yes |
-| `macos-13` (amd64) | Yes |
+| `macos-15-intel` (amd64) | Yes |
+
+## Releasing
+
+1. Merge to `main` when CI is green. It installs s3lo on every supported runner and does a push and a pull.
+2. Tag the version: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. Move the major tag that workflows use: `git tag -f v1 vX.Y.Z && git push origin v1 --force`.
+
+To roll back, point `v1` at the previous version the same way. The action installs the latest s3lo by default, so a new s3lo release needs no release here.
 
 ## License
 
